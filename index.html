@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Weather App (Open-Meteo)</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #e0f7fa;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+      padding: 20px;
+    }
+    .weather-card {
+      background: white;
+      border-radius: 10px;
+      padding: 30px 40px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+      max-width: 350px;
+      text-align: center;
+    }
+    h2 {
+      margin-bottom: 20px;
+      color: #00796b;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 10px 15px;
+      font-size: 16px;
+      border: 2px solid #00796b;
+      border-radius: 6px;
+      margin-bottom: 20px;
+      outline: none;
+      transition: border-color 0.3s ease;
+    }
+    input[type="text"]:focus {
+      border-color: #004d40;
+    }
+    button {
+      background-color: #00796b;
+      color: white;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 6px;
+      font-size: 16px;
+      cursor: pointer;
+      transition: background-color 0.3s ease;
+    }
+    button:hover {
+      background-color: #004d40;
+    }
+    .result {
+      margin-top: 25px;
+      font-size: 18px;
+      color: #004d40;
+    }
+    .error {
+      color: #d32f2f;
+      margin-top: 20px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="weather-card">
+    <h2>Weather App (Open-Meteo)</h2>
+    <input type="text" id="cityInput" placeholder="Enter city name" />
+    <button id="getWeatherBtn">Get Weather</button>
+    <div class="result" id="weatherResult"></div>
+    <div class="error" id="errorMsg"></div>
+  </div>
+
+<script>
+  // Converts Open-Meteo weather codes to descriptions (basic)
+  const weatherCodeDescriptions = {
+    0: "Clear sky",
+    1: "Mainly clear",
+    2: "Partly cloudy",
+    3: "Overcast",
+    45: "Fog",
+    48: "Depositing rime fog",
+    51: "Light drizzle",
+    53: "Moderate drizzle",
+    55: "Dense drizzle",
+    56: "Light freezing drizzle",
+    57: "Dense freezing drizzle",
+    61: "Slight rain",
+    63: "Moderate rain",
+    65: "Heavy rain",
+    66: "Light freezing rain",
+    67: "Heavy freezing rain",
+    71: "Slight snow fall",
+    73: "Moderate snow fall",
+    75: "Heavy snow fall",
+    77: "Snow grains",
+    80: "Slight rain showers",
+    81: "Moderate rain showers",
+    82: "Violent rain showers",
+    85: "Slight snow showers",
+    86: "Heavy snow showers",
+    95: "Thunderstorm",
+    96: "Thunderstorm with slight hail",
+    99: "Thunderstorm with heavy hail"
+  };
+
+  function getWeather() {
+    const city = document.getElementById('cityInput').value.trim();
+    const resultDiv = document.getElementById('weatherResult');
+    const errorDiv = document.getElementById('errorMsg');
+
+    resultDiv.textContent = '';
+    errorDiv.textContent = '';
+
+    if (!city) {
+      errorDiv.textContent = 'Please enter a city name.';
+      return;
+    }
+
+    // Geocoding API: Get latitude and longitude for city
+    fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}`)
+      .then(res => {
+        if (!res.ok) throw new Error('Failed to fetch location');
+        return res.json();
+      })
+      .then(data => {
+        if (!data.results || data.results.length === 0) throw new Error('City not found');
+
+        const loc = data.results[0];
+        const lat = loc.latitude;
+        const lon = loc.longitude;
+
+        // Weather API: Get current weather + hourly relative humidity for coordinates
+        return fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&hourly=relativehumidity_2m`);
+      })
+      .then(res => {
+        if (!res.ok) throw new Error('Failed to fetch weather');
+        return res.json();
+      })
+      .then(weatherData => {
+        const current = weatherData.current_weather;
+        const hourly = weatherData.hourly;
+        if (!current || !hourly) throw new Error('Current weather data unavailable');
+
+        // Find index of current time in hourly.time to get humidity
+        const currentTimeIndex = hourly.time.indexOf(current.time);
+        const humidity = (currentTimeIndex !== -1) ? hourly.relativehumidity_2m[currentTimeIndex] : 'N/A';
+
+        const description = weatherCodeDescriptions[current.weathercode] || 'Unknown';
+
+        resultDiv.innerHTML = `
+          <p><strong>Temperature:</strong> ${current.temperature} °C</p>
+          <p><strong>Humidity:</strong> ${humidity} %</p>
+          <p><strong>Wind Speed:</strong> ${current.windspeed} km/h</p>
+          <p><strong>Condition:</strong> ${description}</p>
+        `;
+      })
+      .catch(err => {
+        errorDiv.textContent = err.message;
+      });
+  }
+
+  document.getElementById('getWeatherBtn').addEventListener('click', getWeather);
+
+  // Trigger button click on Enter key
+  document.getElementById('cityInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      getWeather();
+    }
+  });
+</script>
+
+</body>
+</html>
